@@ -286,6 +286,7 @@ bluetooth_target = "ios27"
 firmware_tools = ["scripts/stage-video-firmware.py", "scripts/stage-camera-firmware.py", "scripts/stage-audio-firmware.py"]
 appsync = true
 apple_auth_compat = true
+fairplayd = true
 cellular = true
 
 [payload.install]

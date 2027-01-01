@@ -336,6 +336,25 @@ def build_apple_auth_store(device, work, pagesize):
     }
 
 
+def build_fairplayd(device, work, pagesize):
+    """Build tiann/iauth's idroid-fairplayd (offline FairPlay IPA decrypt daemon)."""
+    stage = work / 'fairplayd'
+    bin_dir = stage / 'bin'
+    daemons_dir = stage / 'daemons'
+    bin_dir.mkdir(parents=True, exist_ok=True)
+    daemons_dir.mkdir(parents=True, exist_ok=True)
+    cache_dir = unixnu_checkout_root() / '.cache/iauth-deps'
+    run(sys.executable, device / 'scripts/build-fairplayd.py',
+        '--cache-dir', str(cache_dir),
+        '--bin-out', str(bin_dir / 'idroid-fairplayd'),
+        '--daemon-out', str(daemons_dir))
+    return {
+        'bin_dir': bin_dir,
+        'daemons_dir': daemons_dir,
+        'binaries': ['idroid-fairplayd'],
+    }
+
+
 def build_camera_caps(device, work, pagesize):
     stage = work / 'camera-caps'
     lib_dir = stage / 'lib'
@@ -554,6 +573,7 @@ def _runtime_fingerprint(request: dict, device: Path, tree: Path, pagesize: int,
         'gpu_backend': request.get('gpu_backend', 'native'),
         'gpu_addon_enabled': request.get('gpu_addon_enabled', True),
         'apple_auth_compat': request.get('apple_auth_compat', True),
+        'fairplayd': request.get('fairplayd', True),
         'cellular': request.get('cellular', True),
         'debug_ssh': request.get('debug_ssh', True),
         'ssh_pubkey_sha256': (
@@ -779,6 +799,16 @@ def _build_with_mount(request, out, work, summary, pagesize, device, seed, data_
                 'binaries': auth_res['binaries'],
                 'compat': auth_res['compat'],
             }
+
+        # 3b. FairPlay offline-decrypt daemon (idroid-fairplayd from tiann/iauth).
+        if request.get('fairplayd', True) and addon is not None:
+            fp_res = build_fairplayd(device, work, pagesize)
+            candidate = work / 'fairplayd-addon.bin'
+            script('addon-add-dir.py', addon, candidate, 'bin', fp_res['bin_dir'])
+            addon = out / 'gpuaddon.bin'
+            candidate.replace(addon)
+            owner_daemon_dirs.append(fp_res['daemons_dir'])
+            summary['fairplayd'] = {'binaries': fp_res['binaries']}
 
         # 4. QcomCellularAgent (fuxi-cellular LaunchDaemon + Mav25 preboot manifest/apticket fallback).
         if request.get('cellular', True) and addon is not None:
