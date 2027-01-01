@@ -3,6 +3,7 @@
 // and PSCI SYSTEM_RESET control (verified against MiCode qcom-reboot-reason.c and live fuxi DT:
 // spmi@c42d000 core=0xc400000 cnfg=0xc42d000 obsrvr=0xc440000 chnls=0xc500000 ee=0,
 // pmk8550@0/sdam@7100/restart@48 bits=<1 7> bootloader=0x02, hypervisor/qcom,gh-watchdog).
+#include <kern/startup.h>
 #include <kern/thread.h>
 #include <machine/machine_routines.h>
 #include <string.h>
@@ -23,6 +24,7 @@ enum {
 
 enum {
     PsciVersion = 0x84000000u,
+    PsciSystemOff = 0x84000008u,
     PsciFeatures = 0x8400000au,
     PsciSystemReset = 0x84000009u,
     PsciSystemReset2_32 = 0x84000012u,
@@ -307,3 +309,28 @@ void boot_reset_panic_restart(void) {
     psci(PsciSystemReset2_64, 0);
     psci(PsciSystemReset, 0);
 }
+
+// Power-off and restart chosen in iOS. IOPlatformExpert::haltRestart ends in PE_halt_restart, which nothing else here sets, so
+// the CPU would spin forever after the shutdown. PEHaltRestart calls it on an ordinary thread, after the file systems are
+// unmounted and the drivers were told. Panic types are left alone, as before.
+static int fuxi_halt_restart(unsigned int type) {
+    if (type == kPERestartCPU) {
+        // This system only starts through fastboot. Android must not start instead: it would offer to format userdata, so
+        // without the mark the phone is turned off.
+        char text[96];
+        text[0] = '\0';
+        const int rc = boot_reset_mark_bootloader(text, sizeof text);
+        printf("[fuxi-reset] restart: %s (rc=%d)\n", text, rc);
+        if (!rc) psci(PsciSystemReset, 0);
+    } else if (type != kPEHaltCPU) {
+        return -1;
+    }
+    const uint64_t refused = psci(PsciSystemOff, 0);   // returns only when the firmware refused
+    printf("[fuxi-reset] PSCI SYSTEM_OFF returned %lld\n", (long long)refused);
+    return -1;
+}
+
+static void fuxi_halt_restart_register(void) {
+    if (!PE_halt_restart) PE_halt_restart = fuxi_halt_restart;
+}
+STARTUP(EARLY_BOOT, STARTUP_RANK_MIDDLE, fuxi_halt_restart_register);
