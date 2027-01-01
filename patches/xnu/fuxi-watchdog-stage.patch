@@ -1,0 +1,13 @@
+diff --git a/bsd/kern/kern_exec.c b/bsd/kern/kern_exec.c
+--- a/bsd/kern/kern_exec.c
++++ b/bsd/kern/kern_exec.c
+@@ -9164,7 +9164,8 @@ load_init_program(proc_t p)
+ 	extern int sheng_boot_watchdog_policy(void *, uint64_t);
+ 	boot_progress_stage("temporary watchdog launch policy enter");
+ 	int policy_error=sheng_boot_watchdog_policy(p, (uint64_t)scratch_addr);
+-	if (policy_error) panic("sheng watchdog launch policy failed: %d", policy_error);
++	extern const char *sheng_watchdog_policy_failed_stage;
++	if (policy_error) panic("sheng watchdog launch policy failed: %d at %s", policy_error, sheng_watchdog_policy_failed_stage);
+ 	boot_progress_stage("temporary watchdog launch policy ready");
+ #endif
+ #if CONFIG_MEMORYSTATUS

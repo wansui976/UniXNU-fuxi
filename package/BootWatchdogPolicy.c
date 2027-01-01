@@ -12,7 +12,12 @@
 extern void boot_log_startup_result(const char *, int) __attribute__((weak_import));
 extern uint32_t vm_compressor_mode __attribute__((weak_import));
 extern int memorystatus_freeze_enabled __attribute__((weak_import));
+const char *sheng_watchdog_policy_failed_stage = "none";
 static int policy_step(const char *stage, int result) {
+    if (result) {
+        printf("fuxi %s: %d\n", stage, result);
+        sheng_watchdog_policy_failed_stage = stage;
+    }
     if (&boot_log_startup_result) boot_log_startup_result(stage, result);
     return result;
 }
