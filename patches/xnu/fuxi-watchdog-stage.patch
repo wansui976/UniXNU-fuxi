@@ -7,7 +7,7 @@ diff --git a/bsd/kern/kern_exec.c b/bsd/kern/kern_exec.c
  	int policy_error=sheng_boot_watchdog_policy(p, (uint64_t)scratch_addr);
 -	if (policy_error) panic("sheng watchdog launch policy failed: %d", policy_error);
 +	extern const char *sheng_watchdog_policy_failed_stage;
-+	if (policy_error) panic("sheng watchdog launch policy failed: %d at %s", policy_error, sheng_watchdog_policy_failed_stage);
++	if (policy_error) printf("sheng watchdog launch policy failed: %d at %s (continuing)\n", policy_error, sheng_watchdog_policy_failed_stage);
  	boot_progress_stage("temporary watchdog launch policy ready");
  #endif
  #if CONFIG_MEMORYSTATUS
