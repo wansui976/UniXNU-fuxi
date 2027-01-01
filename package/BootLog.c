@@ -134,6 +134,7 @@ static volatile int gPanicked;
 
 static int gResetArmed;
 static int gResetWritable;
+int gBootloaderMarked;   // the cell said "bootloader" when this boot read it back (BootReset.c)
 static uint32_t gAutoresetSec;
 static uint32_t gAutoresetClean = 1u;
 static char gResetProbeText[224];
@@ -152,23 +153,25 @@ static void fuxi_clean_reboot_thread(void *arg, wait_result_t wr) {
     reboot_kernel(0 /* RB_AUTOBOOT */, (char *)"autoreset");
 }
 
-// EARLY_BOOT arms PMIC SDAM bootloader-reason and Gunyah WDT only when opt-in
-// autoreset=<seconds> (or uefi-watchdog=1) is passed; normal boots stay untouched.
+// EARLY_BOOT marks the PMIC SDAM bootloader reason on every boot: this system starts through fastboot only, and after a restart, a
+// panic or a power-off the phone must not start Android or its recovery, which offer to format userdata. bootloader-mark=0 leaves
+// the cell alone. The Gunyah WDT stays opt-in: autoreset=<seconds> (or uefi-watchdog=1).
 static void fuxi_boot_reset_arm(void) {
     if (__atomic_exchange_n(&gResetArmed, 1, __ATOMIC_ACQ_REL)) return;
-    uint32_t autoreset = 0u, inherited = 0u, clean = 1u;
+    uint32_t autoreset = 0u, inherited = 0u, clean = 1u, mark = 1u;
     PE_parse_boot_argn("autoreset", &autoreset, sizeof(autoreset));
     PE_parse_boot_argn("uefi-watchdog", &inherited, sizeof(inherited));
     PE_parse_boot_argn("autoreset-clean", &clean, sizeof(clean));
+    PE_parse_boot_argn("bootloader-mark", &mark, sizeof(mark));
     gAutoresetSec = autoreset;
     gAutoresetClean = clean ? 1u : 0u;
-    if (!autoreset && !inherited) return;
+    if (!autoreset && !inherited && !mark) return;
     if (&boot_reset_probe && boot_reset_probe(gResetProbeText, sizeof(gResetProbeText)) == 0) {
         gResetWritable = 1;
-        if (autoreset && &boot_reset_mark_bootloader) {
-            (void)boot_reset_mark_bootloader(gResetMarkText, sizeof(gResetMarkText));
+        if ((autoreset || mark) && &boot_reset_mark_bootloader) {
+            gBootloaderMarked = !boot_reset_mark_bootloader(gResetMarkText, sizeof(gResetMarkText));
         }
-        if (&boot_reset_watchdog) {
+        if ((autoreset || inherited) && &boot_reset_watchdog) {
             (void)boot_reset_watchdog(autoreset ? autoreset + 30u : 0u, gResetWdtText, sizeof(gResetWdtText));
         }
     }

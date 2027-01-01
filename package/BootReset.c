@@ -313,15 +313,17 @@ void boot_reset_panic_restart(void) {
 // Power-off and restart chosen in iOS. IOPlatformExpert::haltRestart ends in PE_halt_restart, which nothing else here sets, so
 // the CPU would spin forever after the shutdown. PEHaltRestart calls it on an ordinary thread, after the file systems are
 // unmounted and the drivers were told. Panic types are left alone, as before.
+extern int gBootloaderMarked;            // BootLog.c
+
 static int fuxi_halt_restart(unsigned int type) {
     if (type == kPERestartCPU) {
-        // This system only starts through fastboot. Android must not start instead: it would offer to format userdata, so
-        // without the mark the phone is turned off.
+        // Marked again, as something may have taken the boot's mark (BootLog.c). Without any mark Android would start and could
+        // offer to format userdata, so the phone is turned off.
         char text[96];
         text[0] = '\0';
         const int rc = boot_reset_mark_bootloader(text, sizeof text);
         printf("[fuxi-reset] restart: %s (rc=%d)\n", text, rc);
-        if (!rc) psci(PsciSystemReset, 0);
+        if (!rc || gBootloaderMarked) psci(PsciSystemReset, 0);
     } else if (type != kPEHaltCPU) {
         return -1;
     }
